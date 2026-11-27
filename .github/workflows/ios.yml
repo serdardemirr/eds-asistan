@@ -43,6 +43,44 @@ jobs:
           perl -0pi -e 's/(func applicationDidBecomeActive\(_ application: UIApplication\)\s*\{)/$1\n        UIApplication.shared.isIdleTimerDisabled = true/' $F
           grep -q "isIdleTimerDisabled = true" $F || { echo "isIdleTimerDisabled eklenemedi"; exit 1; }
           grep -n "isIdleTimerDisabled" $F
+      - name: Konuşma sırasında müziği kıs (EdsAudio eklentisi)
+        run: |
+          F=ios/App/App/AppDelegate.swift
+          # JS konuşmadan önce duck, bitince unduck çağırır; oturum kapanınca müzik eski sesine döner
+          cat >> $F <<'EOF'
+
+          @objc(EdsAudioPlugin)
+          public class EdsAudioPlugin: CAPPlugin, CAPBridgedPlugin {
+              public let identifier = "EdsAudioPlugin"
+              public let jsName = "EdsAudio"
+              public let pluginMethods: [CAPPluginMethod] = [
+                  CAPPluginMethod(name: "duck", returnType: CAPPluginReturnPromise),
+                  CAPPluginMethod(name: "unduck", returnType: CAPPluginReturnPromise)
+              ]
+              @objc func duck(_ call: CAPPluginCall) {
+                  let s = AVAudioSession.sharedInstance()
+                  try? s.setCategory(.playback, options: [.duckOthers])
+                  try? s.setActive(true)
+                  call.resolve()
+              }
+              @objc func unduck(_ call: CAPPluginCall) {
+                  let s = AVAudioSession.sharedInstance()
+                  try? s.setActive(false, options: .notifyOthersOnDeactivation)
+                  try? s.setCategory(.playback, options: [.mixWithOthers])
+                  call.resolve()
+              }
+          }
+
+          class EDSViewController: CAPBridgeViewController {
+              override func capacitorDidLoad() {
+                  bridge?.registerPluginInstance(EdsAudioPlugin())
+              }
+          }
+          EOF
+          S=ios/App/App/Base.lproj/Main.storyboard
+          sed -i '' 's/customClass="CAPBridgeViewController" customModule="Capacitor"/customClass="EDSViewController" customModule="App" customModuleProvider="target"/' $S
+          grep -q 'customClass="EDSViewController"' $S || { echo "Main.storyboard yamalanamadı"; exit 1; }
+          grep -q "class EDSViewController" $F || { echo "EdsAudio eklentisi eklenemedi"; exit 1; }
       - name: Derle (imzasız)
         run: |
           cd ios/App
