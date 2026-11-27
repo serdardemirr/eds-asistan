@@ -36,6 +36,13 @@ jobs:
           perl -0pi -e 's/import UIKit/import UIKit\nimport AVFoundation/; s/(didFinishLaunchingWithOptions[^{]*\{)/$1\n        try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])/' $F
           grep -q "AVAudioSession" $F || { echo "AppDelegate yamalanamadı"; exit 1; }
           grep -n "AVAudioSession\|import AVFoundation" $F
+      - name: Ekran kilidini engelle
+        run: |
+          F=ios/App/App/AppDelegate.swift
+          # uygulama her öne geldiğinde ayarlanır; iOS arka plana geçince kendisi sıfırlar
+          perl -0pi -e 's/(func applicationDidBecomeActive\(_ application: UIApplication\)\s*\{)/$1\n        UIApplication.shared.isIdleTimerDisabled = true/' $F
+          grep -q "isIdleTimerDisabled = true" $F || { echo "isIdleTimerDisabled eklenemedi"; exit 1; }
+          grep -n "isIdleTimerDisabled" $F
       - name: Derle (imzasız)
         run: |
           cd ios/App
