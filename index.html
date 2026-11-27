@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>EDS Ortalama Hız Asistanı</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { background: #000000; color: #fff; font-family: -apple-system, "SF Pro Display", "Segoe UI", Roboto, sans-serif; }
+  body { min-height: 100vh; padding: calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 14px); display: flex; flex-direction: column; gap: 12px; }
+  header { display: flex; justify-content: space-between; align-items: center; font-size: 15px; color: #aaa; }
+  #status { font-weight: 700; color: #fff; }
+  #gps { font-size: 13px; }
+  .center { text-align: center; padding: 8px 0; }
+  .label { font-size: 14px; color: #999; text-transform: uppercase; letter-spacing: 1px; }
+  #avg { font-size: 130px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: #00e676; }
+  #avg.over { color: #ff1744; }
+  .unit { font-size: 22px; color: #bbb; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card { background: #111; border: 1px solid #222; border-radius: 14px; padding: 12px; text-align: center; }
+  .card.wide { grid-column: span 2; }
+  .val { font-size: 42px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  #rec { color: #ffd600; }
+  button { font: inherit; font-size: 18px; font-weight: 700; color: #fff; background: #1c1c1c; border: 2px solid #333; border-radius: 14px; padding: 16px 10px; width: 100%; }
+  button:active { background: #333; }
+  #voiceBtn { font-size: 22px; padding: 20px; border-color: #00e676; color: #00e676; }
+  #voiceBtn.off { border-color: #ff1744; color: #ff1744; }
+  #simBtn { border-color: #2979ff; color: #82b1ff; }
+  #resetBtn { border-color: #ff1744; color: #ff8a80; }
+  #summary { display: none; background: #0d0d0d; border: 2px solid #444; border-radius: 14px; padding: 16px; text-align: center; font-size: 20px; line-height: 1.6; }
+  #summary.ok { border-color: #00e676; }
+  #summary.bad { border-color: #ff1744; }
+  #summary h2 { font-size: 24px; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+
+<header>
+  <span id="status">Bekleniyor</span>
+  <span id="gps">GPS: —</span>
+</header>
+
+<div class="center">
+  <div class="label">Ortalama Hız</div>
+  <div id="avg">0</div>
+  <div class="unit">km/s</div>
+</div>
+
+<div class="grid">
+  <div class="card wide">
+    <div class="label">Önerilen Maksimum Hız</div>
+    <div class="val" id="rec">—</div>
+  </div>
+  <div class="card">
+    <div class="label">Kalan Süre</div>
+    <div class="val" id="remTime">--:--</div>
+  </div>
+  <div class="card">
+    <div class="label">Kalan Mesafe</div>
+    <div class="val" id="remDist">--</div>
+  </div>
+</div>
+
+<div id="summary"></div>
+
+<button id="voiceBtn">Sesli Uyarı: AÇIK</button>
+<div class="grid">
+  <button id="startGo">Manuel Başlat (Gidiş)</button>
+  <button id="startBack">Manuel Başlat (Dönüş)</button>
+  <button id="simBtn" class="wide" style="grid-column: span 2">Simülasyon Modu (125 km/s)</button>
+  <button id="resetBtn" style="grid-column: span 2">Sıfırla</button>
+</div>
+
+<script>
+// ===================== AYARLAR =====================
+const CONFIG = {
+  BAFRA_EDS: { lat: 41.5460744, lng: 35.9287965 },
+  ENGIZ_EDS: { lat: 41.5042759, lng: 36.0511263 },
+  TRIGGER_RADIUS_METERS: 80,
+  SPEED_LIMIT_KMH: 110,
+  SAFETY_MARGIN_SEC: 10,
+  WARNING_INTERVAL_SEC: 15,
+  WARNING_MIN_ELAPSED_SEC: 10,   // ilk saniyelerde ortalama hız oynak olduğundan uyarı verme
+  MAX_ACCURACY_METERS: 50,       // bundan kötü GPS okumaları mesafeye eklenmez
+  SIM_SPEED_KMH: 125
+};
+
+const ROUTES = {
+  gidis: { name: 'Gidiş Koridoru', from: 'BAFRA_EDS', to: 'ENGIZ_EDS', distance: 11796, minTime: 386 },
+  donus: { name: 'Dönüş Koridoru', from: 'ENGIZ_EDS', to: 'BAFRA_EDS', distance: 11616, minTime: 380 }
+};
+
+// ===================== DURUM =====================
+let state = null;          // aktif koridor
+let lastPos = null;        // son geçerli konum
+let armed = true;          // bitişten sonra EDS yarıçapından çıkılana kadar otomatik başlatma kapalı
+let voiceOn = true;
+let lastWarnAt = 0;
+let simTimer = null;
+let wakeLock = null;
+
+const $ = id => document.getElementById(id);
+
+// ===================== YARDIMCILAR =====================
+function haversine(a, b) {
+  const R = 6371000, toRad = d => d * Math.PI / 180;
+  const dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+// self-check: 1 derece enlem ≈ 111.2 km
+console.assert(Math.abs(haversine({ lat: 0, lng: 0 }, { lat: 1, lng: 0 }) - 111195) < 10, 'haversine hatalı');
+
+function fmtTime(sec) {
+  sec = Math.max(0, Math.round(sec));
+  return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+}
+function spokenTime(sec) {
+  return Math.floor(sec / 60) + ' dakika ' + (sec % 60) + ' saniye';
+}
+
+// En doğal Türkçe sesi seç: Yelda / Cem / Enhanced / Google Türkçe öncelikli
+let trVoice = null;
+function pickVoice() {
+  if (!('speechSynthesis' in window)) return;
+  const tr = speechSynthesis.getVoices().filter(v => /^tr/i.test(v.lang));
+  const score = v => /enhanced|premium/i.test(v.name) ? 4 : /yelda|cem/i.test(v.name) ? 3 : /google/i.test(v.name) ? 2 : 1;
+  trVoice = tr.sort((a, b) => score(b) - score(a))[0] || null;
+}
+if ('speechSynthesis' in window) {
+  pickVoice();
+  speechSynthesis.addEventListener('voiceschanged', pickVoice);  // sesler bazı tarayıcılarda geç yüklenir
+}
+
+// Yumuşak çift tonlu "ding-dong" zili (Web Audio)
+let audioCtx = null;
+const CHIME_MS = 900;
+function chime() {
+  if (!audioCtx) return false;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const t0 = audioCtx.currentTime + 0.02;
+  [[659.25, 0], [523.25, 0.32]].forEach(([freq, delay]) => {   // E5 → C5
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const t = t0 + delay;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.25, t + 0.015);     // yumuşak atak
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55); // doğal sönüm
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.6);
+  });
+  return true;
+}
+
+let speakTimer = null;
+function speak(text) {
+  if (!voiceOn || !('speechSynthesis' in window)) return;
+  clearTimeout(speakTimer);
+  speechSynthesis.cancel();
+  const say = () => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'tr-TR';
+    if (trVoice) u.voice = trVoice;
+    u.rate = 0.95;
+    u.pitch = 1.0;
+    speechSynthesis.speak(u);
+  };
+  if (chime()) speakTimer = setTimeout(say, CHIME_MS); else say();
+}
+
+async function keepAwake() {
+  try {
+    if ('wakeLock' in navigator && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    }
+  } catch (e) { /* desteklenmiyor veya reddedildi */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+
+// ===================== KORİDOR =====================
+function startCorridor(key) {
+  const r = ROUTES[key];
+  state = {
+    key, route: r,
+    target: r.minTime + CONFIG.SAFETY_MARGIN_SEC,
+    startTime: Date.now(),
+    traveled: 0
+  };
+  lastWarnAt = 0;
+  lastPos = null;  // eski konumdan sıçrama olmasın
+  armed = false;
+  $('summary').style.display = 'none';
+  $('status').textContent = r.name;
+  keepAwake();
+  speak('EDS koridoruna girildi. Hedef süre ' + spokenTime(r.minTime) + '.');
+  render();
+}
+
+function finishCorridor() {
+  if (!state) return;
+  const elapsed = (Date.now() - state.startTime) / 1000;
+  const avg = elapsed > 0 ? state.traveled / elapsed * 3.6 : 0;
+  const ok = elapsed >= state.route.minTime;
+  const s = $('summary');
+  s.className = ok ? 'ok' : 'bad';
+  s.innerHTML =
+    '<h2>' + state.route.name + ' Tamamlandı</h2>' +
+    'Süre: <b>' + fmtTime(elapsed) + '</b> (min ' + fmtTime(state.route.minTime) + ')<br>' +
+    'Kat edilen: <b>' + (state.traveled / 1000).toFixed(2) + ' km</b><br>' +
+    'Ortalama hız: <b>' + Math.round(avg) + ' km/s</b><br>' +
+    (ok ? '✅ Ceza riski yok' : '⚠️ Minimum süreden erken çıkıldı');
+  s.style.display = 'block';
+  speak('Koridor tamamlandı, ortalama hızınız ' + Math.round(avg) + ' kilometre.');
+  $('status').textContent = 'Tamamlandı';
+  state = null;
+  stopSim();
+}
+
+function resetAll() {
+  state = null;
+  armed = true;
+  stopSim();
+  clearTimeout(speakTimer);
+  speechSynthesis && speechSynthesis.cancel();
+  $('summary').style.display = 'none';
+  $('status').textContent = 'Bekleniyor';
+  $('avg').textContent = '0';
+  $('avg').classList.remove('over');
+  $('rec').textContent = '—';
+  $('remTime').textContent = '--:--';
+  $('remDist').textContent = '--';
+}
+
+// ===================== KONUM =====================
+function onPosition(p) {
+  const pos = { lat: p.lat, lng: p.lng };
+  const dBafra = haversine(pos, CONFIG.BAFRA_EDS);
+  const dEngiz = haversine(pos, CONFIG.ENGIZ_EDS);
+  const R = CONFIG.TRIGGER_RADIUS_METERS;
+
+  if (!state) {
+    if (dBafra > R && dEngiz > R) armed = true;
+    else if (armed) startCorridor(dBafra <= R ? 'gidis' : 'donus');
+    lastPos = pos;
+    return;
+  }
+
+  if (lastPos) state.traveled += haversine(lastPos, pos);
+  lastPos = pos;
+
+  const dEnd = state.key === 'gidis' ? dEngiz : dBafra;
+  if (dEnd <= R || state.traveled >= state.route.distance) finishCorridor();
+}
+
+if ('geolocation' in navigator) {
+  navigator.geolocation.watchPosition(
+    g => {
+      $('gps').textContent = 'GPS: ±' + Math.round(g.coords.accuracy) + ' m';
+      if (simTimer) return;  // simülasyon sırasında gerçek GPS yok sayılır
+      if (g.coords.accuracy > CONFIG.MAX_ACCURACY_METERS) return;
+      onPosition({ lat: g.coords.latitude, lng: g.coords.longitude });
+    },
+    err => { $('gps').textContent = 'GPS: hata (' + err.code + ')'; },
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+  );
+} else {
+  $('gps').textContent = 'GPS: yok';
+}
+
+// ===================== SİMÜLASYON =====================
+function startSim() {
+  resetAll();
+  const a = CONFIG.BAFRA_EDS, b = CONFIG.ENGIZ_EDS;
+  const total = haversine(a, b);
+  const step = CONFIG.SIM_SPEED_KMH / 3.6;   // m/sn
+  let dist = -150;                           // Bafra noktasının 150 m gerisinden başla
+  lastPos = null;
+  armed = true;
+  $('gps').textContent = 'GPS: SİMÜLASYON';
+  simTimer = setInterval(() => {
+    dist += step;
+    const f = dist / total;
+    onPosition({ lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f });
+    if (f > 1.05) stopSim();
+  }, 1000);
+}
+function stopSim() {
+  if (simTimer) { clearInterval(simTimer); simTimer = null; }
+}
+
+// ===================== EKRAN =====================
+function render() {
+  if (!state) return;
+  const elapsed = (Date.now() - state.startTime) / 1000;
+  const avg = elapsed > 1 ? state.traveled / elapsed * 3.6 : 0;
+  const remDist = Math.max(0, state.route.distance - state.traveled);
+  const remTime = state.target - elapsed;
+  const limit = CONFIG.SPEED_LIMIT_KMH;
+
+  $('avg').textContent = Math.round(avg);
+  $('avg').classList.toggle('over', avg > limit);
+  $('remTime').textContent = fmtTime(remTime);
+  $('remDist').textContent = (remDist / 1000).toFixed(2);
+
+  if (remTime <= 0) {
+    $('rec').textContent = limit + ' km/s Sabit';
+  } else {
+    // yasal sınırın üstü asla önerilmez
+    $('rec').textContent = Math.round(Math.min(remDist / remTime * 3.6, limit)) + ' km/s';
+  }
+
+  if (avg > limit && elapsed >= CONFIG.WARNING_MIN_ELAPSED_SEC &&
+      Date.now() - lastWarnAt >= CONFIG.WARNING_INTERVAL_SEC * 1000) {
+    lastWarnAt = Date.now();
+    speak('Dikkat, ortalama hızınız ' + Math.round(avg) + ' kilometre, yavaşlayın.');
+  }
+}
+setInterval(render, 1000);
+
+// ===================== BUTONLAR =====================
+// iOS sesi yalnızca kullanıcı dokunuşundan sonra açar; ilk dokunuşta boş konuşma ile kilidi aç
+document.addEventListener('click', function unlock() {
+  if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (AC && !audioCtx) { audioCtx = new AC(); audioCtx.resume(); }  // iOS ses bağlamını dokunuşla açar
+  keepAwake();
+  document.removeEventListener('click', unlock);
+}, { capture: true });
+
+$('voiceBtn').onclick = () => {
+  voiceOn = !voiceOn;
+  $('voiceBtn').textContent = 'Sesli Uyarı: ' + (voiceOn ? 'AÇIK' : 'KAPALI');
+  $('voiceBtn').classList.toggle('off', !voiceOn);
+  if (!voiceOn) { clearTimeout(speakTimer); speechSynthesis.cancel(); }
+};
+$('startGo').onclick = () => { stopSim(); startCorridor('gidis'); };
+$('startBack').onclick = () => { stopSim(); startCorridor('donus'); };
+$('simBtn').onclick = startSim;
+$('resetBtn').onclick = resetAll;
+</script>
+</body>
+</html>
