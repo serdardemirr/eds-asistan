@@ -161,7 +161,15 @@ function chime() {
 // .ipa (Capacitor) içinde atlanır: orada yerel AppDelegate ayarı (playback + mixWithOthers) geçerli olmalı, sayfa onu ezmemeli.
 if (navigator.audioSession && !window.Capacitor) navigator.audioSession.type = 'transient';
 
+// .ipa içinde yerel EdsAudio eklentisi: konuşurken müziği kısar, bitince geri açar. Tarayıcıda işlem yapmaz.
+function nativeAudio(method) {
+  const C = window.Capacitor;
+  if (C && C.nativePromise) return C.nativePromise('EdsAudio', method, {}).catch(() => {});
+  return Promise.resolve();
+}
+
 let speakTimer = null;
+let currentUtter = null;
 function speak(text) {
   if (!voiceOn || !('speechSynthesis' in window)) return;
   clearTimeout(speakTimer);
@@ -172,7 +180,14 @@ function speak(text) {
     if (trVoice) u.voice = trVoice;
     u.rate = 0.95;
     u.pitch = 1.0;
-    speechSynthesis.speak(u);
+    currentUtter = u;
+    // yeni bir konuşma başladıysa eskisinin bitişi müziği açmasın
+    const done = () => setTimeout(() => {
+      if (currentUtter === u && !speechSynthesis.speaking) { currentUtter = null; nativeAudio('unduck'); }
+    }, 300);
+    u.onend = u.onerror = done;
+    setTimeout(done, 15000);  // iOS bazen onend göndermez; müzik kısık kalmasın
+    nativeAudio('duck').then(() => { if (currentUtter === u) speechSynthesis.speak(u); });
   };
   if (chime()) speakTimer = setTimeout(say, CHIME_MS); else say();
 }
