@@ -14,9 +14,16 @@ jobs:
           mkdir -p www
           cp index.html www/index.html
           npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/ios
+          # tüm Capacitor paketleri aynı ana sürümde olmalı, yoksa pod sürümleri çakışır
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/ios@7
           npx cap init "EDS Asistan" com.edsasistan.app --web-dir www
-          npx cap add ios
+          # pod install burada hata verebilir; hedef sürüm aşağıda düzeltilip sync ile tekrar çalışır
+          npx cap add ios || true
+      - name: iOS hedef sürümünü 15.0 yap
+        run: |
+          sed -i '' -E "s/^platform :ios, .*/platform :ios, '15.0'/" ios/App/Podfile
+          sed -i '' -E "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g" ios/App/App.xcodeproj/project.pbxproj
+          grep "platform :ios" ios/App/Podfile
       - name: Konum izni metni
         run: |
           /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string 'EDS koridorunu takip etmek için konum gerekli'" ios/App/App/Info.plist
