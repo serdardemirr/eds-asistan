@@ -84,7 +84,8 @@ const CONFIG = {
   WARNING_INTERVAL_SEC: 15,
   WARNING_MIN_ELAPSED_SEC: 10,   // ilk saniyelerde ortalama hız oynak olduğundan uyarı verme
   MAX_ACCURACY_METERS: 50,       // bundan kötü GPS okumaları mesafeye eklenmez
-  SIM_SPEED_KMH: 125
+  SIM_SPEED_KMH: 125,
+  CHIME_ENABLED: false           // true: uyarıdan önce ding-dong (iOS'ta arka plandaki müziği durdurabilir)
 };
 
 const ROUTES = {
@@ -155,6 +156,9 @@ function chime() {
   });
   return true;
 }
+
+// Safari 17+ Audio Session API: 'transient' = kısa bildirim, diğer sesleri durdurmadan kısar
+if (navigator.audioSession) navigator.audioSession.type = 'transient';
 
 let speakTimer = null;
 function speak(text) {
@@ -327,7 +331,7 @@ setInterval(render, 1000);
 document.addEventListener('click', function unlock() {
   if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(''));
   const AC = window.AudioContext || window.webkitAudioContext;
-  if (AC && !audioCtx) { audioCtx = new AC(); audioCtx.resume(); }  // iOS ses bağlamını dokunuşla açar
+  if (CONFIG.CHIME_ENABLED && AC && !audioCtx) { audioCtx = new AC(); audioCtx.resume(); }  // iOS ses bağlamını dokunuşla açar
   keepAwake();
   document.removeEventListener('click', unlock);
 }, { capture: true });
