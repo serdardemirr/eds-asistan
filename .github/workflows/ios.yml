@@ -28,6 +28,14 @@ jobs:
         run: |
           /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string 'EDS koridorunu takip etmek için konum gerekli'" ios/App/App/Info.plist
           npx cap sync ios
+      - name: Ses oturumu (arka plandaki müziği durdurma)
+        run: |
+          F=ios/App/App/AppDelegate.swift
+          # mixWithOthers: konuşma müziğin üstüne karışır, müzik kesilmez.
+          # shortcut: duckOthers kullanılmadı çünkü oturum açık kaldıkça müzik sürekli kısık kalır; konuşma anında kısma yerel eklenti ister
+          perl -0pi -e 's/import UIKit/import UIKit\nimport AVFoundation/; s/(didFinishLaunchingWithOptions[^{]*\{)/$1\n        try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])/' $F
+          grep -q "AVAudioSession" $F || { echo "AppDelegate yamalanamadı"; exit 1; }
+          grep -n "AVAudioSession\|import AVFoundation" $F
       - name: Derle (imzasız)
         run: |
           cd ios/App
