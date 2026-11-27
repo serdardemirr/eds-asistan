@@ -157,8 +157,9 @@ function chime() {
   return true;
 }
 
-// Safari 17+ Audio Session API: 'transient' = kısa bildirim, diğer sesleri durdurmadan kısar
-if (navigator.audioSession) navigator.audioSession.type = 'transient';
+// Safari 17+ Audio Session API: 'transient' = kısa bildirim, diğer sesleri durdurmadan kısar.
+// .ipa (Capacitor) içinde atlanır: orada yerel AppDelegate ayarı (playback + mixWithOthers) geçerli olmalı, sayfa onu ezmemeli.
+if (navigator.audioSession && !window.Capacitor) navigator.audioSession.type = 'transient';
 
 let speakTimer = null;
 function speak(text) {
