@@ -10,67 +10,86 @@
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body { background: #000000; color: #fff; font-family: -apple-system, "SF Pro Display", "Segoe UI", Roboto, sans-serif; }
   body { min-height: 100vh; padding: calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 14px); display: flex; flex-direction: column; gap: 12px; }
-  header { display: flex; justify-content: space-between; align-items: center; font-size: 15px; color: #aaa; }
-  #status { font-weight: 700; color: #fff; }
-  #gps { font-size: 13px; }
-  .center { text-align: center; padding: 8px 0; }
-  .label { font-size: 14px; color: #999; text-transform: uppercase; letter-spacing: 1px; }
-  #avg { font-size: 130px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: #00e676; }
+
+  header { display: flex; justify-content: space-between; align-items: center; }
+  .pill { font-size: 14px; font-weight: 700; padding: 6px 12px; border-radius: 999px; background: #1a1a1a; color: #aaa; }
+  .pill.active { background: #00e676; color: #000; }
+  .pill.done { background: #2979ff; color: #fff; }
+  #gps { font-size: 13px; color: #888; font-variant-numeric: tabular-nums; }
+
+  .label { font-size: 12px; color: #8a8a8a; text-transform: uppercase; letter-spacing: 1.5px; font-weight: 600; }
+  .hero { background: #0b0b0b; border: 1px solid #1e1e1e; border-radius: 22px; padding: 14px 16px 16px; text-align: center; }
+  #avg { font-size: 120px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; color: #00e676; letter-spacing: -3px; }
   #avg.over { color: #ff1744; }
-  .unit { font-size: 22px; color: #bbb; }
+  .unit { font-size: 16px; color: #777; }
+  .bar { height: 8px; background: #1c1c1c; border-radius: 4px; margin-top: 12px; overflow: hidden; }
+  #progress { height: 100%; width: 0; background: #00e676; border-radius: 4px; transition: width .8s linear; }
+
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .card { background: #111; border: 1px solid #222; border-radius: 14px; padding: 12px; text-align: center; }
-  .card.wide { grid-column: span 2; }
-  .val { font-size: 42px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .card { background: #0b0b0b; border: 1px solid #1e1e1e; border-radius: 18px; padding: 12px 8px; text-align: center; }
+  .val { font-size: 46px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .sub { font-size: 13px; color: #666; }
+  #cur { color: #fff; }
+  #cur.over { color: #ff1744; }
   #rec { color: #ffd600; }
-  button { font: inherit; font-size: 18px; font-weight: 700; color: #fff; background: #1c1c1c; border: 2px solid #333; border-radius: 14px; padding: 16px 10px; width: 100%; }
-  button:active { background: #333; }
-  #voiceBtn { font-size: 22px; padding: 20px; border-color: #00e676; color: #00e676; }
+
+  button { font: inherit; font-size: 16px; font-weight: 700; color: #ddd; background: #111; border: 1px solid #2a2a2a; border-radius: 16px; padding: 15px 8px; width: 100%; }
+  button:active { background: #222; }
+  #voiceBtn { font-size: 20px; padding: 18px; border: 2px solid #00e676; color: #00e676; }
   #voiceBtn.off { border-color: #ff1744; color: #ff1744; }
-  #simBtn { border-color: #2979ff; color: #82b1ff; }
-  #resetBtn { border-color: #ff1744; color: #ff8a80; }
-  #summary { display: none; background: #0d0d0d; border: 2px solid #444; border-radius: 14px; padding: 16px; text-align: center; font-size: 20px; line-height: 1.6; }
+  #resetBtn { color: #ff8a80; }
+  .controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: auto; }
+
+  #summary { display: none; background: #0b0b0b; border: 2px solid #444; border-radius: 18px; padding: 14px; text-align: center; font-size: 18px; line-height: 1.6; }
   #summary.ok { border-color: #00e676; }
   #summary.bad { border-color: #ff1744; }
-  #summary h2 { font-size: 24px; margin-bottom: 6px; }
+  #summary h2 { font-size: 20px; margin-bottom: 4px; }
 </style>
 </head>
 <body>
 
 <header>
-  <span id="status">Bekleniyor</span>
-  <span id="gps">GPS: —</span>
+  <span id="status" class="pill">Bekleniyor</span>
+  <span id="gps">GPS —</span>
 </header>
 
-<div class="center">
+<section class="hero">
   <div class="label">Ortalama Hız</div>
   <div id="avg">0</div>
-  <div class="unit">km/s</div>
-</div>
+  <div class="unit">km/s · sınır 110</div>
+  <div class="bar"><div id="progress"></div></div>
+</section>
 
 <div class="grid">
-  <div class="card wide">
-    <div class="label">Önerilen Maksimum Hız</div>
+  <div class="card">
+    <div class="label">Anlık Hız</div>
+    <div class="val" id="cur">—</div>
+    <div class="sub">km/s</div>
+  </div>
+  <div class="card">
+    <div class="label">Önerilen Maks.</div>
     <div class="val" id="rec">—</div>
+    <div class="sub" id="recSub">km/s</div>
   </div>
   <div class="card">
     <div class="label">Kalan Süre</div>
     <div class="val" id="remTime">--:--</div>
+    <div class="sub">dk:sn</div>
   </div>
   <div class="card">
     <div class="label">Kalan Mesafe</div>
     <div class="val" id="remDist">--</div>
+    <div class="sub">km</div>
   </div>
 </div>
 
 <div id="summary"></div>
 
 <button id="voiceBtn">Sesli Uyarı: AÇIK</button>
-<div class="grid">
-  <button id="startGo">Manuel Başlat (Gidiş)</button>
-  <button id="startBack">Manuel Başlat (Dönüş)</button>
-  <button id="simBtn" class="wide" style="grid-column: span 2">Simülasyon Modu (125 km/s)</button>
-  <button id="resetBtn" style="grid-column: span 2">Sıfırla</button>
+<div class="controls">
+  <button id="startGo">Başlat<br>Gidiş</button>
+  <button id="startBack">Başlat<br>Dönüş</button>
+  <button id="resetBtn">Sıfırla</button>
 </div>
 
 <script>
@@ -84,7 +103,6 @@ const CONFIG = {
   WARNING_INTERVAL_SEC: 15,
   WARNING_MIN_ELAPSED_SEC: 10,   // ilk saniyelerde ortalama hız oynak olduğundan uyarı verme
   MAX_ACCURACY_METERS: 50,       // bundan kötü GPS okumaları mesafeye eklenmez
-  SIM_SPEED_KMH: 125,
   CHIME_ENABLED: false           // true: uyarıdan önce ding-dong (iOS'ta arka plandaki müziği durdurabilir)
 };
 
@@ -96,11 +114,12 @@ const ROUTES = {
 // ===================== DURUM =====================
 let state = null;          // aktif koridor
 let lastPos = null;        // son geçerli konum
+let prevDist = null;       // önceki okumada iki EDS'ye uzaklık (yön tespiti için)
 let armed = true;          // bitişten sonra EDS yarıçapından çıkılana kadar otomatik başlatma kapalı
 let voiceOn = true;
 let lastWarnAt = 0;
-let simTimer = null;
 let wakeLock = null;
+let lastFix = null;        // anlık hız yedek hesabı için
 
 const $ = id => document.getElementById(id);
 
@@ -161,17 +180,16 @@ function chime() {
 // .ipa (Capacitor) içinde atlanır: orada yerel AppDelegate ayarı (playback + mixWithOthers) geçerli olmalı, sayfa onu ezmemeli.
 if (navigator.audioSession && !window.Capacitor) navigator.audioSession.type = 'transient';
 
-// .ipa içinde yerel EdsAudio eklentisi: konuşurken müziği kısar, bitince geri açar. Tarayıcıda işlem yapmaz.
-function nativeAudio(method) {
-  const C = window.Capacitor;
-  if (C && C.nativePromise) return C.nativePromise('EdsAudio', method, {}).catch(() => {});
-  return Promise.resolve();
+// .ipa içinde koridoru, GPS'i ve sesli uyarıları yerel EdsCorridor motoru yürütür (arka planda da çalışır).
+// Bu sayfa orada sadece ekran olur; tarayıcıda ise aşağıdaki JavaScript motoru çalışır.
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+function nativeCall(method, data) {
+  return window.Capacitor.nativePromise('EdsCorridor', method, data || {});
 }
 
 let speakTimer = null;
-let currentUtter = null;
 function speak(text) {
-  if (!voiceOn || !('speechSynthesis' in window)) return;
+  if (NATIVE || !voiceOn || !('speechSynthesis' in window)) return;
   clearTimeout(speakTimer);
   speechSynthesis.cancel();
   const say = () => {
@@ -180,14 +198,7 @@ function speak(text) {
     if (trVoice) u.voice = trVoice;
     u.rate = 0.95;
     u.pitch = 1.0;
-    currentUtter = u;
-    // yeni bir konuşma başladıysa eskisinin bitişi müziği açmasın
-    const done = () => setTimeout(() => {
-      if (currentUtter === u && !speechSynthesis.speaking) { currentUtter = null; nativeAudio('unduck'); }
-    }, 300);
-    u.onend = u.onerror = done;
-    setTimeout(done, 15000);  // iOS bazen onend göndermez; müzik kısık kalmasın
-    nativeAudio('duck').then(() => { if (currentUtter === u) speechSynthesis.speak(u); });
+    speechSynthesis.speak(u);
   };
   if (chime()) speakTimer = setTimeout(say, CHIME_MS); else say();
 }
@@ -203,19 +214,25 @@ async function keepAwake() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
 
 // ===================== KORİDOR =====================
+function setStatus(text, cls) {
+  $('status').textContent = text;
+  $('status').className = 'pill' + (cls ? ' ' + cls : '');
+}
+
 function startCorridor(key) {
   const r = ROUTES[key];
   state = {
     key, route: r,
     target: r.minTime + CONFIG.SAFETY_MARGIN_SEC,
     startTime: Date.now(),
-    traveled: 0
+    traveled: 0,
+    minEnd: Infinity       // bitiş EDS'sine en yakın geçilen mesafe
   };
   lastWarnAt = 0;
   lastPos = null;  // eski konumdan sıçrama olmasın
   armed = false;
   $('summary').style.display = 'none';
-  $('status').textContent = r.name;
+  setStatus(r.name, 'active');
   keepAwake();
   speak('EDS koridoruna girildi. Hedef süre ' + spokenTime(r.minTime) + '.');
   render();
@@ -225,47 +242,56 @@ function finishCorridor() {
   if (!state) return;
   const elapsed = (Date.now() - state.startTime) / 1000;
   const avg = elapsed > 0 ? state.traveled / elapsed * 3.6 : 0;
-  const ok = elapsed >= state.route.minTime;
+  showSummary(state.route.name, elapsed, state.route.minTime, avg);
+  speak('Koridor tamamlandı, ortalama hızınız ' + Math.round(avg) + ' kilometre.');
+  state = null;
+}
+
+function showSummary(name, elapsed, minTime, avg) {
+  const ok = elapsed >= minTime;
   const s = $('summary');
   s.className = ok ? 'ok' : 'bad';
   s.innerHTML =
-    '<h2>' + state.route.name + ' Tamamlandı</h2>' +
-    'Süre: <b>' + fmtTime(elapsed) + '</b> (min ' + fmtTime(state.route.minTime) + ')<br>' +
-    'Kat edilen: <b>' + (state.traveled / 1000).toFixed(2) + ' km</b><br>' +
+    '<h2>' + name + ' Tamamlandı</h2>' +
+    'Süre: <b>' + fmtTime(elapsed) + '</b> (min ' + fmtTime(minTime) + ')<br>' +
     'Ortalama hız: <b>' + Math.round(avg) + ' km/s</b><br>' +
     (ok ? '✅ Ceza riski yok' : '⚠️ Minimum süreden erken çıkıldı');
   s.style.display = 'block';
-  speak('Koridor tamamlandı, ortalama hızınız ' + Math.round(avg) + ' kilometre.');
-  $('status').textContent = 'Tamamlandı';
-  state = null;
-  stopSim();
+  setStatus('Tamamlandı', 'done');
+  $('progress').style.width = '100%';
 }
 
 function resetAll() {
   state = null;
   armed = true;
-  stopSim();
   clearTimeout(speakTimer);
   speechSynthesis && speechSynthesis.cancel();
   $('summary').style.display = 'none';
-  $('status').textContent = 'Bekleniyor';
+  setStatus('Bekleniyor');
   $('avg').textContent = '0';
   $('avg').classList.remove('over');
   $('rec').textContent = '—';
+  $('recSub').textContent = 'km/s';
   $('remTime').textContent = '--:--';
   $('remDist').textContent = '--';
+  $('progress').style.width = '0';
 }
 
 // ===================== KONUM =====================
-function onPosition(p) {
-  const pos = { lat: p.lat, lng: p.lng };
+function onPosition(pos) {
   const dBafra = haversine(pos, CONFIG.BAFRA_EDS);
   const dEngiz = haversine(pos, CONFIG.ENGIZ_EDS);
   const R = CONFIG.TRIGGER_RADIUS_METERS;
+  const prev = prevDist;
+  prevDist = { bafra: dBafra, engiz: dEngiz };
 
   if (!state) {
     if (dBafra > R && dEngiz > R) armed = true;
-    else if (armed) startCorridor(dBafra <= R ? 'gidis' : 'donus');
+    // yalnızca diğer EDS'ye doğru ilerlerken başlat: Bafra'da biten dönüşün ardından gidiş başlamasın
+    else if (armed && prev) {
+      if (dBafra <= R && dEngiz < prev.engiz) startCorridor('gidis');
+      else if (dEngiz <= R && dBafra < prev.bafra) startCorridor('donus');
+    }
     lastPos = pos;
     return;
   }
@@ -273,44 +299,59 @@ function onPosition(p) {
   if (lastPos) state.traveled += haversine(lastPos, pos);
   lastPos = pos;
 
+  // EDS kamerasının tam hizasında bitir: yarıçapa girince en yakın noktayı izle, uzaklaşmaya başlayınca bitir.
   const dEnd = state.key === 'gidis' ? dEngiz : dBafra;
-  if (dEnd <= R || state.traveled >= state.route.distance) finishCorridor();
+  if (dEnd <= R) {
+    state.minEnd = Math.min(state.minEnd, dEnd);
+    if (dEnd <= 20 || dEnd > state.minEnd + 15) finishCorridor();
+  } else if (state.traveled > state.route.distance * 1.1) {
+    finishCorridor();  // bitiş noktası GPS'te kaçırıldıysa yedek
+  }
 }
 
-if ('geolocation' in navigator) {
+function showSpeed(kmh) {
+  $('cur').textContent = kmh == null ? '—' : Math.round(kmh);
+  $('cur').classList.toggle('over', kmh != null && kmh > CONFIG.SPEED_LIMIT_KMH);
+}
+
+if (NATIVE) {
+  // yerel motordan saniyede bir durumu al ve ekrana yansıt
+  setInterval(async () => {
+    let s;
+    try { s = await nativeCall('getState'); } catch (e) { return; }
+    $('gps').textContent = s.auth !== 'always' ? '⚠️ Konum: "Her Zaman" seçin'
+      : s.accuracy != null ? 'GPS ±' + Math.round(s.accuracy) + ' m' : 'GPS —';
+    showSpeed(s.speed != null ? s.speed : null);
+    if (s.active) {
+      const a = s.active;
+      if (!state) { $('summary').style.display = 'none'; setStatus(a.name, 'active'); }
+      state = { route: { name: a.name, distance: a.distance, minTime: a.minTime }, target: a.target,
+                startTime: Date.now() - a.elapsed * 1000, traveled: a.traveled };
+      render();
+    } else {
+      state = null;
+      if (s.summary) showSummary(s.summary.name, s.summary.elapsed, s.summary.minTime, s.summary.avg);
+    }
+  }, 1000);
+} else if ('geolocation' in navigator) {
   navigator.geolocation.watchPosition(
     g => {
-      $('gps').textContent = 'GPS: ±' + Math.round(g.coords.accuracy) + ' m';
-      if (simTimer) return;  // simülasyon sırasında gerçek GPS yok sayılır
-      if (g.coords.accuracy > CONFIG.MAX_ACCURACY_METERS) return;
-      onPosition({ lat: g.coords.latitude, lng: g.coords.longitude });
+      const c = g.coords;
+      $('gps').textContent = 'GPS ±' + Math.round(c.accuracy) + ' m';
+      if (c.accuracy > CONFIG.MAX_ACCURACY_METERS) return;
+      const pos = { lat: c.latitude, lng: c.longitude };
+      // anlık hız: cihazın verdiği hız, yoksa son iki konumdan hesap
+      let kmh = c.speed != null && c.speed >= 0 ? c.speed * 3.6 : null;
+      if (kmh == null && lastFix && g.timestamp > lastFix.t) kmh = haversine(lastFix.pos, pos) / ((g.timestamp - lastFix.t) / 1000) * 3.6;
+      lastFix = { pos, t: g.timestamp };
+      showSpeed(kmh);
+      onPosition(pos);
     },
-    err => { $('gps').textContent = 'GPS: hata (' + err.code + ')'; },
+    err => { $('gps').textContent = 'GPS hata (' + err.code + ')'; showSpeed(null); },
     { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
   );
 } else {
-  $('gps').textContent = 'GPS: yok';
-}
-
-// ===================== SİMÜLASYON =====================
-function startSim() {
-  resetAll();
-  const a = CONFIG.BAFRA_EDS, b = CONFIG.ENGIZ_EDS;
-  const total = haversine(a, b);
-  const step = CONFIG.SIM_SPEED_KMH / 3.6;   // m/sn
-  let dist = -150;                           // Bafra noktasının 150 m gerisinden başla
-  lastPos = null;
-  armed = true;
-  $('gps').textContent = 'GPS: SİMÜLASYON';
-  simTimer = setInterval(() => {
-    dist += step;
-    const f = dist / total;
-    onPosition({ lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f });
-    if (f > 1.05) stopSim();
-  }, 1000);
-}
-function stopSim() {
-  if (simTimer) { clearInterval(simTimer); simTimer = null; }
+  $('gps').textContent = 'GPS yok';
 }
 
 // ===================== EKRAN =====================
@@ -326,12 +367,15 @@ function render() {
   $('avg').classList.toggle('over', avg > limit);
   $('remTime').textContent = fmtTime(remTime);
   $('remDist').textContent = (remDist / 1000).toFixed(2);
+  $('progress').style.width = Math.min(100, state.traveled / state.route.distance * 100) + '%';
 
   if (remTime <= 0) {
-    $('rec').textContent = limit + ' km/s Sabit';
+    $('rec').textContent = limit;
+    $('recSub').textContent = 'km/s Sabit';
   } else {
     // yasal sınırın üstü asla önerilmez
-    $('rec').textContent = Math.round(Math.min(remDist / remTime * 3.6, limit)) + ' km/s';
+    $('rec').textContent = Math.round(Math.min(remDist / remTime * 3.6, limit));
+    $('recSub').textContent = 'km/s';
   }
 
   if (avg > limit && elapsed >= CONFIG.WARNING_MIN_ELAPSED_SEC &&
@@ -357,11 +401,11 @@ $('voiceBtn').onclick = () => {
   $('voiceBtn').textContent = 'Sesli Uyarı: ' + (voiceOn ? 'AÇIK' : 'KAPALI');
   $('voiceBtn').classList.toggle('off', !voiceOn);
   if (!voiceOn) { clearTimeout(speakTimer); speechSynthesis.cancel(); }
+  if (NATIVE) nativeCall('setVoice', { on: voiceOn });
 };
-$('startGo').onclick = () => { stopSim(); startCorridor('gidis'); };
-$('startBack').onclick = () => { stopSim(); startCorridor('donus'); };
-$('simBtn').onclick = startSim;
-$('resetBtn').onclick = resetAll;
+$('startGo').onclick = () => NATIVE ? nativeCall('start', { key: 'gidis' }) : startCorridor('gidis');
+$('startBack').onclick = () => NATIVE ? nativeCall('start', { key: 'donus' }) : startCorridor('donus');
+$('resetBtn').onclick = () => { if (NATIVE) nativeCall('reset'); resetAll(); };
 </script>
 </body>
 </html>
